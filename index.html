@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>الاختبار الموحد: تكنولوجيا التعليم والبرمجة</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap');
+        body { font-family: 'Cairo', sans-serif; background: #f0f2f5; text-align: right; }
+        .glass { background: rgba(255, 255, 255, 0.98); backdrop-filter: blur(10px); }
+        .hidden-section { display: none; }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- شاشة تسجيل الدخول -->
+    <div id="login-section" class="glass p-8 rounded-2xl shadow-2xl w-full max-w-md border border-gray-200">
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-blue-700">بوابة الاختبارات</h1>
+            <p class="text-gray-500 mt-2">يرجى تسجيل بياناتك للبدء</p>
+        </div>
+        <form id="login-form" class="space-y-4">
+            <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-1">اسم الطالب رباعي</label>
+                <input type="text" id="student-name" required class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 outline-none transition text-right" placeholder="أدخل اسمك الكامل">
+            </div>
+            <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-1">كلمة المرور</label>
+                <input type="password" id="password" required class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 outline-none transition text-right" placeholder="••••••••">
+            </div>
+            <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-1">الرقم القومي (14 رقم)</label>
+                <input type="text" id="national-id" maxlength="14" minlength="14" required pattern="\d{14}" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 outline-none transition text-right" placeholder="2990101XXXXXXXX">
+            </div>
+            <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg transition transform hover:scale-[1.02]">
+                دخول وابتدأ الاختبار
+            </button>
+        </form>
+    </div>
+
+    <!-- شاشة الاختبار -->
+    <div id="quiz-section" class="hidden-section glass p-6 md:p-10 rounded-2xl shadow-2xl w-full max-w-4xl border border-gray-200 my-8">
+        <div class="flex justify-between items-center mb-6 border-b pb-4">
+            <div class="text-right">
+                <h2 class="text-xl font-bold text-gray-800" id="display-student-name">اسم الطالب</h2>
+                <p class="text-sm text-blue-600 font-medium">موضوعات: TPACK, SAMR, C++</p>
+            </div>
+            <div class="text-left">
+                <span class="text-red-600 font-bold text-2xl" id="timer">45:00</span>
+                <p class="text-xs text-gray-400">الوقت المتبقي</p>
+            </div>
+        </div>
+
+        <div id="questions-container" class="space-y-8 max-h-[60vh] overflow-y-auto px-4" dir="ltr">
+            <!-- سيتم إنشاء الأسئلة هنا بواسطة JavaScript -->
+        </div>
+
+        <div class="mt-8 flex justify-center">
+            <button onclick="submitQuiz()" class="bg-green-600 hover:bg-green-700 text-white px-12 py-3 rounded-xl font-bold shadow-lg transition">
+                إنهاء الاختبار وإرسال النتيجة
+            </button>
+        </div>
+    </div>
+
+    <!-- شاشة النتيجة -->
+    <div id="result-section" class="hidden-section glass p-10 rounded-2xl shadow-2xl w-full max-w-md text-center border border-gray-200">
+        <div class="text-6xl mb-4">✅</div>
+        <h2 class="text-2xl font-bold text-gray-800 mb-2">تم إنهاء الاختبار بنجاح</h2>
+        <div class="bg-blue-50 p-6 rounded-2xl mb-6">
+            <p class="text-gray-600 mb-2">درجتك النهائية هي:</p>
+            <span class="text-5xl font-extrabold text-blue-600" id="final-score">0</span>
+            <span class="text-2xl text-gray-400">/ 50</span>
+        </div>
+        <p id="status-message" class="text-sm text-blue-600 font-medium animate-pulse">جاري حفظ النتيجة وتفاصيل الجهاز...</p>
+    </div>
+
+    <script>
+        let studentDetails = {
+            ip: 'Fetching...',
+            userAgent: navigator.userAgent,
+            deviceId: ''
+        };
+
+        // إنشاء معرف فريد للجهاز وتخزينه لتمييز الطلاب
+        function getDeviceId() {
+            let id = localStorage.getItem('device_unique_id');
+            if (!id) {
+                id = 'DEV-' + Math.random().toString(36).substr(2, 9).toUpperCase();
+                localStorage.setItem('device_unique_id', id);
+            }
+            return id;
+        }
+        studentDetails.deviceId = getDeviceId();
+
+        // جلب عنوان الـ IP الخارجي بدقة أعلى
+        async function fetchIP() {
+            try {
+                // نستخدم خدمة ipapi كبديل أكثر تفصيلاً
+                const response = await fetch('https://ipapi.co/json/');
+                const data = await response.json();
+                studentDetails.ip = data.ip || 'Unknown';
+            } catch (error) {
+                // Fallback إلى الخدمة الأخرى إذا فشلت الأولى
+                try {
+                    const res = await fetch('https://api.ipify.org?format=json');
+                    const d = await res.json();
+                    studentDetails.ip = d.ip;
+                } catch (e) {
+                    studentDetails.ip = 'Unable to detect';
+                }
+            }
+        }
+        fetchIP();
+
+        const questions = [
+            // TPACK Questions (1-17)
+            { q: "What does 'T' in TPACK stand for?", options: ["Teaching", "Technological", "Technical", "Terminology"], correct: 1 },
+            { q: "TPACK is a framework for effective ___ integration.", options: ["Social", "Administrative", "Technology", "Discipline"], correct: 2 },
+            { q: "Knowledge about the subject matter to be learned or taught is:", options: ["Content Knowledge (CK)", "Pedagogical Knowledge (PK)", "Technology Knowledge (TK)", "Context Knowledge"], correct: 0 },
+            { q: "Pedagogical Knowledge (PK) refers to:", options: ["Knowing the hardware", "Knowing the curriculum", "Knowing the processes of teaching", "Knowing the code"], correct: 2 },
+            { q: "The intersection of Content and Pedagogy is:", options: ["TK", "PCK", "TCK", "TPK"], correct: 1 },
+            { q: "TPK (Technological Pedagogical Knowledge) is about:", options: ["Tool specific knowledge", "How teaching changes with technology", "Fixing computers", "Coding"], correct: 1 },
+            { q: "Technology Knowledge (TK) is always:", options: ["Static", "Evolving", "Useless", "Fixed"], correct: 1 },
+            { q: "Which component describes technology and content influence?", options: ["TK", "CK", "TCK", "TPK"], correct: 2 },
+            { q: "The center of the TPACK diagram is:", options: ["The Sweet Spot", "The Outer Circle", "The Technology Gap", "General Knowledge"], correct: 0 },
+            { q: "Is TPACK only for CS teachers?", options: ["Yes", "No"], correct: 1 },
+            { q: "The outer circle of TPACK represents:", options: ["Internet", "Context", "Building", "Parents"], correct: 1 },
+            { q: "Using digital maps in geography is:", options: ["TK", "PK", "TCK", "Only CK"], correct: 2 },
+            { q: "Developing TPACK is a ___ approach.", options: ["Linear", "Dynamic", "Standardized", "Fixed"], correct: 1 },
+            { q: "Who developed TPACK?", options: ["Gates", "Koehler and Mishra", "Jobs", "Skinner"], correct: 1 },
+            { q: "PCK was first introduced by:", options: ["Shulman", "Dewey", "Piaget", "Vygotsky"], correct: 0 },
+            { q: "Knowledge of classroom management is:", options: ["TK", "PK", "CK", "TCK"], correct: 1 },
+            { q: "TPACK moves away from seeing tech as ___.", options: ["Useful", "Add-on", "Essential", "Primary"], correct: 1 },
+
+            // SAMR Questions (18-33)
+            { q: "What does SAMR stand for?", options: ["Simple Active Modern Real", "Substitution Augmentation Modification Redefinition", "Search Analyze Modify Repeat", "System Area Model Rule"], correct: 1 },
+            { q: "S and A levels are part of:", options: ["Transformation", "Enhancement", "Replacement", "Creation"], correct: 1 },
+            { q: "M and R levels are part of:", options: ["Enhancement", "Transformation", "Traditional", "Standardization"], correct: 1 },
+            { q: "Substitution means technology acts as a direct tool substitute with ___ functional change.", options: ["Total", "No", "High", "Significant"], correct: 1 },
+            { q: "Using a word processor instead of a typewriter is:", options: ["Substitution", "Modification", "Redefinition", "Augmentation"], correct: 0 },
+            { q: "In Augmentation, technology provides ___ improvement.", options: ["No", "Functional", "Zero", "Decreased"], correct: 1 },
+            { q: "Technology allows significant task redesign in:", options: ["Substitution", "Augmentation", "Modification", "Redefinition"], correct: 2 },
+            { q: "Creating a video instead of an essay is often:", options: ["Modification", "Substitution", "Augmentation", "Redefinition"], correct: 0 },
+            { q: "Redefinition allows for ___ tasks.", options: ["Old", "New/Inconceivable", "Boring", "Hard"], correct: 1 },
+            { q: "Global collaboration in real-time is:", options: ["S", "A", "M", "R"], correct: 3 },
+            { q: "The goal of SAMR is to ___ integration.", options: ["Avoid", "Evaluate", "Replace", "Minimize"], correct: 1 },
+            { q: "Who created SAMR?", options: ["Puentedura", "Bloom", "Zuckerberg", "Musk"], correct: 0 },
+            { q: "Which level is 'functional improvement' only?", options: ["S", "A", "M", "R"], correct: 1 },
+            { q: "A 'Redefinition' task might be:", options: ["Email", "Digital storytelling with global feedback", "Calculator", "Printing"], correct: 1 },
+            { q: "Moving from S/A to M/R is moving from ___ to ___.", options: ["Hard to Easy", "Enhancement to Transformation", "Small to Big", "Old to New"], correct: 1 },
+            { q: "Should teachers always target Redefinition?", options: ["Yes", "No"], correct: 1 },
+
+            // C++ Questions (34-50)
+            { q: "Who developed C++?", options: ["Ritchie", "Stroustrup", "Gosling", "Van Rossum"], correct: 1 },
+            { q: "Header file for I/O?", options: ["stdio.h", "iostream", "conio.h", "string"], correct: 1 },
+            { q: "What does 'cout' do?", options: ["Input", "Output", "Calculation", "Loop"], correct: 1 },
+            { q: "C++ statements end with:", options: [":", ";", ".", ","], correct: 1 },
+            { q: "Correct comment in C++?", options: ["#", "/*", "//", "<!--"], correct: 2 },
+            { q: "Which data type is used to store decimal numbers?", options: ["int", "char", "float", "bool"], correct: 2 },
+            { q: "Which of the following is the insertion operator?", options: [">>", "<<", "==", "++"], correct: 1 },
+            { q: "What is the return type of the main() function?", options: ["void", "int", "float", "char"], correct: 1 },
+            { q: "How do you start a block of code in C++?", options: ["(", "[", "{", "<"], correct: 2 },
+            { q: "Which keyword is used to include a library?", options: ["#import", "#include", "#define", "#use"], correct: 1 },
+            { q: "Which of these is NOT a valid variable name?", options: ["myVar", "var_1", "1var", "_var"], correct: 2 },
+            { q: "What is the correct syntax for an 'if' statement?", options: ["if x > y:", "if (x > y)", "if x > y then", "if [x]"], correct: 1 },
+            { q: "Which operator is used for equality comparison?", options: ["=", "==", "===", "!="], correct: 1 },
+            { q: "What does 'endl' do?", options: ["End program", "New line", "Clear", "Delete"], correct: 1 },
+            { q: "C++ is a ___ language.", options: ["Low-level", "High-level", "Assembly", "None"], correct: 1 },
+            { q: "Which keyword is used for a loop that repeats while a condition is true?", options: ["for", "repeat", "while", "during"], correct: 2 },
+            { q: "What is the size of 'char' data type in C++ (usually)?", options: ["1 byte", "2 bytes", "4 bytes", "8 bytes"], correct: 0 }
+        ];
+
+        document.getElementById('login-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            studentDetails.name = document.getElementById('student-name').value;
+            studentDetails.id = document.getElementById('national-id').value;
+            
+            document.getElementById('display-student-name').innerText = studentDetails.name;
+            document.getElementById('login-section').classList.add('hidden-section');
+            document.getElementById('quiz-section').classList.remove('hidden-section');
+            renderQuestions();
+            startTimer();
+        });
+
+        function renderQuestions() {
+            const container = document.getElementById('questions-container');
+            container.innerHTML = '';
+            questions.forEach((q, index) => {
+                const qDiv = document.createElement('div');
+                qDiv.className = "bg-white p-6 rounded-xl border border-gray-100 shadow-sm text-left";
+                qDiv.innerHTML = `
+                    <h3 class="text-lg font-bold text-gray-800 mb-4">${index + 1}. ${q.q}</h3>
+                    <div class="grid md:grid-cols-2 gap-3">
+                        ${q.options.map((opt, i) => `
+                            <label class="flex items-center space-x-3 p-3 rounded-lg border hover:bg-blue-50 cursor-pointer transition">
+                                <input type="radio" name="q${index}" value="${i}" class="w-4 h-4 text-blue-600">
+                                <span class="ml-2 text-gray-700">${opt}</span>
+                            </label>
+                        `).join('')}
+                    </div>
+                `;
+                container.appendChild(qDiv);
+            });
+        }
+
+        function startTimer() {
+            let time = 45 * 60;
+            const timerDisplay = document.getElementById('timer');
+            const interval = setInterval(() => {
+                const min = Math.floor(time / 60);
+                const sec = time % 60;
+                timerDisplay.innerText = `${min}:${sec < 10 ? '0' : ''}${sec}`;
+                if (time-- <= 0) { 
+                    clearInterval(interval); 
+                    submitQuiz(); 
+                }
+            }, 1000);
+        }
+
+        async function submitQuiz() {
+            let score = 0;
+            questions.forEach((q, index) => {
+                const selected = document.querySelector(`input[name="q${index}"]:checked`);
+                if (selected && parseInt(selected.value) === q.correct) score++;
+            });
+
+            document.getElementById('quiz-section').classList.add('hidden-section');
+            document.getElementById('result-section').classList.remove('hidden-section');
+            document.getElementById('final-score').innerText = score;
+
+            const scriptURL = 'https://script.google.com/macros/s/AKfycbz2O3CHlVjHc-UTGZ1fDxBFXe4FDvflKPtF3Ec-aoMsHvg6KQp4CQPKsqJwFk1Pt5VuBw/exec'; 
+            
+            try {
+                await fetch(scriptURL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    cache: 'no-cache',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: studentDetails.name,
+                        id: studentDetails.id,
+                        score: score,
+                        ip: studentDetails.ip,
+                        deviceId: studentDetails.deviceId,
+                        userAgent: studentDetails.userAgent
+                    })
+                });
+                document.getElementById('status-message').innerText = "تم حفظ النتيجة بنجاح.";
+            } catch (e) {
+                document.getElementById('status-message').innerText = "حدث خطأ، يرجى إبلاغ الأستاذ بنتيجتك.";
+                document.getElementById('status-message').className = "text-sm text-red-600 font-medium";
+            }
+        }
+    </script>
+</body>
+</html>
